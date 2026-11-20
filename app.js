@@ -449,18 +449,18 @@ function renderRateCardQuickPicker() {
   if (validItems.length === 0) {
     quickBox.innerHTML = `
       <div class="rc-quick-header" style="margin-bottom:0;">
-        <span class="rc-quick-title">⚡ Rate Card (${esc(cur)}): Belum ada daftar harga untuk mata uang ${esc(cur)}.</span>
+        <span class="rc-quick-title">Rate Card (${esc(cur)}): Belum ada daftar harga untuk mata uang ${esc(cur)}.</span>
         <button type="button" class="link-reset btn-jump-rc" data-cur="${esc(cur)}" style="font-size:0.78rem;">
-          ✏️ Isi Rate Card ${esc(cur)} Sekarang →
+          Isi Rate Card ${esc(cur)} →
         </button>
       </div>
     `;
   } else {
     quickBox.innerHTML = `
       <div class="rc-quick-header">
-        <span class="rc-quick-title">⚡ Klik Cepat dari Rate Card Anda (${esc(cur)}):</span>
+        <span class="rc-quick-title">Pilih dari Rate Card (${esc(cur)})</span>
         <button type="button" class="link-reset btn-jump-rc" data-cur="${esc(cur)}" style="font-size:0.78rem;">
-          ✏️ Atur Rate Card (${esc(cur)})
+          Atur Rate Card (${esc(cur)})
         </button>
       </div>
       <div class="rc-quick-chips">
@@ -521,8 +521,8 @@ function renderRateCardEditor() {
   if (noteEl) {
     noteEl.innerHTML =
       filledCount === 0
-        ? `✨ Lembar Rate Card <strong>${esc(cur)}</strong> siap diisi dari nol (tidak mengonversi otomatis dari mata uang lain). Silakan masukkan daftar harga <strong>${esc(cur)}</strong> Anda di bawah ini.`
-        : `✅ Menampilkan <strong>${filledCount} item</strong> pada Rate Card mata uang <strong>${esc(cur)}</strong>. Daftar harga tiap mata uang disimpan terpisah tanpa auto-convert.`;
+        ? `Lembar Rate Card <strong>${esc(cur)}</strong> siap diisi dari nol (tidak mengonversi otomatis dari mata uang lain). Silakan masukkan daftar harga <strong>${esc(cur)}</strong> Anda di bawah ini.`
+        : `Menampilkan <strong>${filledCount} item</strong> pada Rate Card mata uang <strong>${esc(cur)}</strong>. Daftar harga tiap mata uang disimpan terpisah tanpa auto-convert.`;
   }
 
   container.innerHTML = items

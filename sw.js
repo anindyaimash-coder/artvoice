@@ -1,9 +1,9 @@
-const CACHE_NAME = 'artvoice-pwa-v13';
+const CACHE_NAME = 'artvoice-pwa-v14';
 const ASSETS = [
   './',
   './index.html',
   './style.css?v=8',
-  './app.js?v=12',
+  './app.js?v=13',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
