@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
 
@@ -77,6 +77,7 @@
       <button type="button" class="nav-pill active" data-view="editor">Buat Dokumen</button>
       <button type="button" class="nav-pill" data-view="preview">Lihat Kertas & Cetak</button>
       <button type="button" class="nav-pill" data-view="calculator">Hitung Tarif</button>
+      <button type="button" class="nav-pill" data-view="ratecard">Rate Card</button>
       <button type="button" class="nav-pill" data-view="saved">Tersimpan (<span id="savedCountBadge">0</span>)</button>
     </nav>
 
@@ -231,14 +232,16 @@
             </div>
 
             <div class="items-box">
+              <div id="rateCardQuickPicker" class="rc-quick-picker"></div>
               <div class="items-head">
-                <span>Rincian Item Karya</span>
+                <span>Rincian Item Karya (Klik Rate Card / Ketik Custom)</span>
                 <span>Jumlah</span>
                 <span>Harga Satuan</span>
                 <span></span>
               </div>
               <div id="lineItemsContainer" class="items-rows"></div>
-              <button type="button" id="btnAddItem" class="btn-add-row">+ Tambah Item Pekerjaan</button>
+              <datalist id="rateCardDatalist"></datalist>
+              <button type="button" id="btnAddItem" class="btn-add-row">+ Tambah Item Pekerjaan (Custom / Manual)</button>
             </div>
 
             <div class="grid-3" style="margin-top: 1.25rem;">
@@ -512,6 +515,65 @@
     </section>
 
     <!-- ==========================================
+         VIEW 3B: CUSTOM RATE CARD / LIST HARGA PER MATA UANG
+         ========================================== -->
+    <section id="view-ratecard" class="view-section no-print">
+      <div class="hero-intro">
+        <span class="script-tag">Katalog Harga Pribadi</span>
+        <h1>Rate Card & List Harga Saya</h1>
+        <p>Simpan daftar harga standar Anda untuk tiap mata uang. Saat mata uang diganti, harga <strong>tidak di-convert otomatis</strong> agar Anda bebas menentukan tarif IDR vs USD sendiri.</p>
+      </div>
+
+      <div class="calc-simple-stack">
+        <div class="step-card" style="padding: 1.75rem;">
+          <div class="rc-toolbar">
+            <div class="field" style="min-width: 220px; flex: 1;">
+              <label for="rateCardCurrency">Mata Uang Rate Card yang Sedang Diedit</label>
+              <select id="rateCardCurrency">
+                <option value="IDR">Rupiah (IDR) — Klien Lokal</option>
+                <option value="USD">US Dollar (USD) — Klien Internasional</option>
+                <option value="SGD">Singapore Dollar (SGD)</option>
+                <option value="EUR">Euro (EUR)</option>
+              </select>
+            </div>
+
+            <div class="rc-toolbar-actions">
+              <button type="button" id="btnCopyRateCardText" class="btn-pill btn-soft">
+                📋 Salin Teks Pricelist (WA / DM)
+              </button>
+              <button type="button" id="btnClearRateCardCurrency" class="link-reset" style="font-size: 0.82rem; color: #991B1B;">
+                Kosongkan List Ini
+              </button>
+            </div>
+          </div>
+
+          <p id="rateCardCurrencyNote" class="rc-currency-note"></p>
+
+          <div class="items-box" style="margin-top: 1rem;">
+            <div class="rc-items-head">
+              <span>Nama Layanan / Jenis Ilustrasi &amp; Desain</span>
+              <span>Harga Satuan</span>
+              <span>Aksi Cepat</span>
+            </div>
+            <div id="rateCardRowsContainer" class="items-rows"></div>
+            <button type="button" id="btnAddRateCardRow" class="btn-add-row">
+              + Tambah Item ke Rate Card
+            </button>
+          </div>
+
+          <div style="margin-top: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <span style="font-size: 0.83rem; color: var(--text-muted);">
+              💡 Semua item di atas otomatis muncul sebagai tombol klik cepat di bagian <strong>Rincian Item Karya (Langkah 2)</strong>.
+            </span>
+            <button type="button" id="btnGoToEditorFromRC" class="btn-pill btn-navy">
+              Kembali ke Buat Dokumen →
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
          VIEW 4: SAVED PROJECTS
          ========================================== -->
     <section id="view-saved" class="view-section no-print">
@@ -740,6 +802,6 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

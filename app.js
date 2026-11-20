@@ -326,18 +326,316 @@ function initDefaultDates() {
   if (dueInput && !dueInput.value) dueInput.value = toISO(nextWeek);
 }
 
-// Render baris item di bagian editor kiri
+// ==========================================
+// SISTEM RATE CARD / LIST HARGA PRIBADI (PER MATA UANG TANPA AUTO-CONVERT)
+// ==========================================
+const RATE_CARD_STORAGE_KEY = 'artvoice_rate_card_v1';
+
+const DEFAULT_RATE_CARD_CATALOGS = {
+  IDR: [
+    { id: 1001, desc: 'Ilustrasi Bust-Up / Headshot (Full Render)', price: 250000 },
+    { id: 1002, desc: 'Ilustrasi Half-Body Karakter', price: 450000 },
+    { id: 1003, desc: 'Ilustrasi Full-Body Karakter', price: 650000 },
+    { id: 1004, desc: 'Ilustrasi Chibi / Sticker / Emote', price: 150000 },
+    { id: 1005, desc: 'Custom Background / Latar Detail', price: 250000 },
+    { id: 1006, desc: 'Tambahan Lisensi Komersial', price: 350000 }
+  ],
+  USD: [
+    { id: 2001, desc: '', price: 0 }
+  ],
+  SGD: [
+    { id: 3001, desc: '', price: 0 }
+  ],
+  EUR: [
+    { id: 4001, desc: '', price: 0 }
+  ]
+};
+
+const rateCardState = {
+  activeCurrency: 'IDR',
+  catalogs: JSON.parse(JSON.stringify(DEFAULT_RATE_CARD_CATALOGS))
+};
+
+function loadRateCardFromStorage() {
+  try {
+    const raw = localStorage.getItem(RATE_CARD_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    if (parsed.activeCurrency && ['IDR', 'USD', 'SGD', 'EUR'].includes(parsed.activeCurrency)) {
+      rateCardState.activeCurrency = parsed.activeCurrency;
+    }
+    if (parsed.catalogs && typeof parsed.catalogs === 'object') {
+      ['IDR', 'USD', 'SGD', 'EUR'].forEach((cur) => {
+        if (Array.isArray(parsed.catalogs[cur]) && parsed.catalogs[cur].length > 0) {
+          rateCardState.catalogs[cur] = parsed.catalogs[cur].map((item, idx) => ({
+            id: Number(item.id) || Date.now() + idx,
+            desc: String(item.desc || ''),
+            price: Math.max(0, Number(item.price) || 0)
+          }));
+        }
+      });
+    }
+  } catch {
+    // Gunakan default jika storage gagal dibaca
+  }
+}
+
+function saveRateCardToStorage() {
+  try {
+    localStorage.setItem(RATE_CARD_STORAGE_KEY, JSON.stringify(rateCardState));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function getRateCardItemsForCurrency(cur) {
+  const code = ['IDR', 'USD', 'SGD', 'EUR'].includes(cur) ? cur : 'IDR';
+  if (!Array.isArray(rateCardState.catalogs[code]) || rateCardState.catalogs[code].length === 0) {
+    rateCardState.catalogs[code] = [{ id: Date.now(), desc: '', price: 0 }];
+  }
+  return rateCardState.catalogs[code];
+}
+
+function addRateCardItemToInvoice(rcItem, targetCurrency) {
+  if (!rcItem || !String(rcItem.desc || '').trim()) return;
+  const curSelect = document.getElementById('currency');
+  if (targetCurrency && curSelect && curSelect.value !== targetCurrency) {
+    curSelect.value = targetCurrency;
+  }
+
+  const cleanDesc = String(rcItem.desc).trim();
+  const cleanPrice = Math.max(0, Number(rcItem.price) || 0);
+
+  // Jika baris terakhir masih kosong deskripsinya, isi baris tersebut; jika tidak, tambahkan baris baru
+  const lastItem = state.items[state.items.length - 1];
+  if (lastItem && !String(lastItem.desc || '').trim()) {
+    lastItem.desc = cleanDesc;
+    lastItem.price = cleanPrice;
+    lastItem.qty = Math.max(1, Number(lastItem.qty) || 1);
+  } else {
+    state.items.push({
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      desc: cleanDesc,
+      qty: 1,
+      price: cleanPrice
+    });
+  }
+
+  renderLineItemsEditor();
+  renderDocumentPreview();
+  saveWorkingDraft();
+  showToast(`+ Ditambahkan ke Rincian: ${cleanDesc}`);
+}
+
+function renderRateCardQuickPicker() {
+  const quickBox = document.getElementById('rateCardQuickPicker');
+  const datalist = document.getElementById('rateCardDatalist');
+  const cur = document.getElementById('currency')?.value || 'IDR';
+  const allItems = getRateCardItemsForCurrency(cur);
+  const validItems = allItems.filter((item) => String(item.desc || '').trim().length > 0);
+
+  if (datalist) {
+    datalist.innerHTML = validItems
+      .map(
+        (item) =>
+          `<option value="${esc(item.desc)}">${esc(item.desc)} (${formatMoney(item.price, cur)})</option>`
+      )
+      .join('');
+  }
+
+  if (!quickBox) return;
+
+  if (validItems.length === 0) {
+    quickBox.innerHTML = `
+      <div class="rc-quick-header" style="margin-bottom:0;">
+        <span class="rc-quick-title">⚡ Rate Card (${esc(cur)}): Belum ada daftar harga untuk mata uang ${esc(cur)}.</span>
+        <button type="button" class="link-reset btn-jump-rc" data-cur="${esc(cur)}" style="font-size:0.78rem;">
+          ✏️ Isi Rate Card ${esc(cur)} Sekarang →
+        </button>
+      </div>
+    `;
+  } else {
+    quickBox.innerHTML = `
+      <div class="rc-quick-header">
+        <span class="rc-quick-title">⚡ Klik Cepat dari Rate Card Anda (${esc(cur)}):</span>
+        <button type="button" class="link-reset btn-jump-rc" data-cur="${esc(cur)}" style="font-size:0.78rem;">
+          ✏️ Atur Rate Card (${esc(cur)})
+        </button>
+      </div>
+      <div class="rc-quick-chips">
+        ${validItems
+          .map(
+            (item) => `
+          <button type="button" class="rc-chip" data-rc-id="${item.id}" title="Klik untuk memasukkan ke Rincian Item Karya">
+            <span>+ ${esc(item.desc)}</span>
+            <span class="rc-chip-price">${formatMoney(item.price, cur)}</span>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
+  quickBox.querySelectorAll('.btn-jump-rc').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetCur = btn.dataset.cur || cur;
+      rateCardState.activeCurrency = targetCur;
+      const rcSelect = document.getElementById('rateCardCurrency');
+      if (rcSelect) rcSelect.value = targetCur;
+      saveRateCardToStorage();
+      renderRateCardEditor();
+      switchView('ratecard');
+    });
+  });
+
+  quickBox.querySelectorAll('.rc-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const rcId = Number(chip.dataset.rcId);
+      const found = validItems.find((i) => i.id === rcId);
+      if (found) addRateCardItemToInvoice(found, cur);
+    });
+  });
+}
+
+function renderRateCardEditor() {
+  const rcSelect = document.getElementById('rateCardCurrency');
+  const noteEl = document.getElementById('rateCardCurrencyNote');
+  const container = document.getElementById('rateCardRowsContainer');
+  if (!container) return;
+
+  const cur = rcSelect?.value || rateCardState.activeCurrency || 'IDR';
+  rateCardState.activeCurrency = cur;
+  if (rcSelect && rcSelect.value !== cur) rcSelect.value = cur;
+
+  const items = getRateCardItemsForCurrency(cur);
+  const filledCount = items.filter((i) => String(i.desc || '').trim().length > 0).length;
+  const priceStep = cur === 'IDR' ? '5000' : '1';
+  const placeholderDesc =
+    cur === 'IDR'
+      ? 'Contoh: Ilustrasi Full-Body Karakter / Desain Logo'
+      : 'e.g. Full-Body Character Illustration / Commercial Emote';
+  const placeholderPrice = cur === 'IDR' ? '450000' : '65';
+
+  if (noteEl) {
+    noteEl.innerHTML =
+      filledCount === 0
+        ? `✨ Lembar Rate Card <strong>${esc(cur)}</strong> siap diisi dari nol (tidak mengonversi otomatis dari mata uang lain). Silakan masukkan daftar harga <strong>${esc(cur)}</strong> Anda di bawah ini.`
+        : `✅ Menampilkan <strong>${filledCount} item</strong> pada Rate Card mata uang <strong>${esc(cur)}</strong>. Daftar harga tiap mata uang disimpan terpisah tanpa auto-convert.`;
+  }
+
+  container.innerHTML = items
+    .map(
+      (item, idx) => `
+      <div class="rc-row" data-rc-id="${item.id}">
+        <input
+          type="text"
+          class="rc-desc-input"
+          value="${esc(item.desc)}"
+          placeholder="${placeholderDesc}"
+          aria-label="Nama Layanan Rate Card ${idx + 1}"
+        />
+        <input
+          type="number"
+          class="rc-price-input"
+          value="${item.price === 0 && !item.desc ? '' : item.price}"
+          min="0"
+          step="${priceStep}"
+          placeholder="${placeholderPrice}"
+          aria-label="Harga Layanan Rate Card ${idx + 1}"
+        />
+        <div style="display:flex; gap:0.45rem; align-items:center;">
+          <button type="button" class="btn-pill btn-soft btn-rc-to-invoice" style="padding:0.45rem 0.85rem; font-size:0.78rem;" title="Masukkan item ini ke Rincian Invoice">
+            + Ke Invoice
+          </button>
+          <button type="button" class="btn-remove-item btn-rc-remove" title="Hapus baris">×</button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  container.querySelectorAll('.rc-row').forEach((row) => {
+    const id = Number(row.dataset.rcId);
+    const itemObj = items.find((i) => i.id === id);
+    if (!itemObj) return;
+
+    row.querySelector('.rc-desc-input')?.addEventListener('input', (e) => {
+      itemObj.desc = e.target.value;
+      saveRateCardToStorage();
+      renderRateCardQuickPicker();
+    });
+
+    row.querySelector('.rc-price-input')?.addEventListener('input', (e) => {
+      itemObj.price = Math.max(0, Number(e.target.value) || 0);
+      saveRateCardToStorage();
+      renderRateCardQuickPicker();
+    });
+
+    row.querySelector('.btn-rc-to-invoice')?.addEventListener('click', () => {
+      if (!String(itemObj.desc || '').trim()) {
+        showToast('Isi nama item terlebih dahulu sebelum dimasukkan ke Invoice');
+        row.querySelector('.rc-desc-input')?.focus();
+        return;
+      }
+      addRateCardItemToInvoice(itemObj, cur);
+    });
+
+    row.querySelector('.btn-rc-remove')?.addEventListener('click', () => {
+      if (items.length <= 1) {
+        items[0].desc = '';
+        items[0].price = 0;
+      } else {
+        rateCardState.catalogs[cur] = items.filter((i) => i.id !== id);
+      }
+      saveRateCardToStorage();
+      renderRateCardEditor();
+      renderRateCardQuickPicker();
+    });
+  });
+}
+
+function copyRateCardSummaryText() {
+  const cur = rateCardState.activeCurrency || 'IDR';
+  const items = getRateCardItemsForCurrency(cur).filter((i) => String(i.desc || '').trim().length > 0);
+  if (items.length === 0) {
+    showToast(`Isi minimal 1 item pada Rate Card ${cur} terlebih dahulu`);
+    return;
+  }
+  const creator = document.getElementById('creatorName')?.value || 'Kreator';
+  const header =
+    cur === 'IDR'
+      ? `🎨 RATE CARD & PRICELIST — ${creator} (${cur})\n----------------------------------------`
+      : `🎨 COMMISSION RATE CARD — ${creator} (${cur})\n----------------------------------------`;
+  const lines = items.map((i) => `• ${i.desc}: ${formatMoney(i.price, cur)}`);
+  const footer =
+    cur === 'IDR'
+      ? `\n*Harga belum termasuk biaya lisensi komersial / revisi di luar kuota.`
+      : `\n*Prices are for base scope unless stated otherwise.`;
+  const fullText = `${header}\n${lines.join('\n')}${footer}`;
+
+  navigator.clipboard.writeText(fullText).then(() => {
+    showToast(`📋 Teks Rate Card (${cur}) berhasil disalin!`);
+  });
+}
+
+// Render baris item di bagian editor kiri (mendukung klik Rate Card & ketik custom bebas)
 function renderLineItemsEditor() {
   const container = document.getElementById('lineItemsContainer');
   if (!container) return;
+
+  const cur = document.getElementById('currency')?.value || 'IDR';
+  const priceStep = cur === 'IDR' ? '1000' : '1';
+  renderRateCardQuickPicker();
 
   container.innerHTML = state.items
     .map(
       (item, idx) => `
       <div class="line-item-row" data-id="${item.id}">
-        <input type="text" class="item-desc-input" value="${esc(item.desc)}" placeholder="Nama item pekerjaan / ukuran / resolusi" aria-label="Deskripsi Item ${idx + 1}" />
+        <input type="text" class="item-desc-input" list="rateCardDatalist" value="${esc(item.desc)}" placeholder="Klik pilih dari Rate Card atau ketik custom sendiri..." aria-label="Deskripsi Item ${idx + 1}" />
         <input type="number" class="item-qty-input" value="${item.qty}" min="1" max="999" aria-label="Jumlah Item ${idx + 1}" />
-        <input type="number" class="item-price-input" value="${item.price}" min="0" step="1000" aria-label="Harga Satuan Item ${idx + 1}" />
+        <input type="number" class="item-price-input" value="${item.price}" min="0" step="${priceStep}" aria-label="Harga Satuan Item ${idx + 1}" />
         <button type="button" class="btn-remove-item" title="Hapus baris" ${state.items.length <= 1 ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>×</button>
       </div>
     `
@@ -350,8 +648,23 @@ function renderLineItemsEditor() {
     const itemObj = state.items.find((i) => i.id === id);
     if (!itemObj) return;
 
-    row.querySelector('.item-desc-input').addEventListener('input', (e) => {
-      itemObj.desc = e.target.value;
+    const descInput = row.querySelector('.item-desc-input');
+    const priceInput = row.querySelector('.item-price-input');
+
+    descInput.addEventListener('input', (e) => {
+      const typed = e.target.value;
+      itemObj.desc = typed;
+
+      // Jika teks cocok dengan item di Rate Card mata uang aktif, otomatis isi Harga Satuannya
+      const rcItems = getRateCardItemsForCurrency(document.getElementById('currency')?.value || 'IDR');
+      const matched = rcItems.find(
+        (rc) => String(rc.desc || '').trim() && String(rc.desc).trim().toLowerCase() === typed.trim().toLowerCase()
+      );
+      if (matched && priceInput) {
+        itemObj.price = Math.max(0, Number(matched.price) || 0);
+        priceInput.value = itemObj.price;
+      }
+
       renderDocumentPreview();
       saveWorkingDraft();
     });
@@ -360,7 +673,7 @@ function renderLineItemsEditor() {
       renderDocumentPreview();
       saveWorkingDraft();
     });
-    row.querySelector('.item-price-input').addEventListener('input', (e) => {
+    priceInput.addEventListener('input', (e) => {
       itemObj.price = Math.max(0, Number(e.target.value) || 0);
       renderDocumentPreview();
       saveWorkingDraft();
@@ -906,7 +1219,7 @@ function restoreWorkingDraft() {
       });
     }
 
-    if (draft.activeView && ['editor', 'preview', 'calculator', 'saved'].includes(draft.activeView)) {
+    if (draft.activeView && ['editor', 'preview', 'calculator', 'ratecard', 'saved'].includes(draft.activeView)) {
       document.querySelectorAll('.nav-pill').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.view === draft.activeView);
       });
@@ -1110,8 +1423,10 @@ function copyWhatsAppSummary() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initDefaultDates();
+  loadRateCardFromStorage();
   restoreWorkingDraft();
   renderLineItemsEditor();
+  renderRateCardEditor();
   renderDocumentPreview();
   updateRateCalculator();
   renderSavedProjectsTracker();
@@ -1129,6 +1444,46 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnJumpPreview')?.addEventListener('click', () => switchView('preview'));
   document.getElementById('btnBottomPreview')?.addEventListener('click', () => switchView('preview'));
   document.getElementById('btnBackToEdit')?.addEventListener('click', () => switchView('editor'));
+  document.getElementById('btnGoToEditorFromRC')?.addEventListener('click', () => switchView('editor'));
+
+  // Saat Mata Uang di Invoice diubah, perbarui pilihan Rate Card tanpa auto-convert angka yang ada
+  document.getElementById('currency')?.addEventListener('change', () => {
+    renderLineItemsEditor();
+    renderDocumentPreview();
+    saveWorkingDraft();
+  });
+
+  // Rate Card Tab Listeners (Per Mata Uang tanpa auto-convert)
+  document.getElementById('rateCardCurrency')?.addEventListener('change', (e) => {
+    rateCardState.activeCurrency = e.target.value || 'IDR';
+    saveRateCardToStorage();
+    renderRateCardEditor();
+  });
+
+  document.getElementById('btnAddRateCardRow')?.addEventListener('click', () => {
+    const cur = rateCardState.activeCurrency || 'IDR';
+    const items = getRateCardItemsForCurrency(cur);
+    items.push({
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      desc: '',
+      price: 0
+    });
+    saveRateCardToStorage();
+    renderRateCardEditor();
+    const inputs = document.querySelectorAll('#rateCardRowsContainer .rc-desc-input');
+    inputs[inputs.length - 1]?.focus();
+  });
+
+  document.getElementById('btnCopyRateCardText')?.addEventListener('click', copyRateCardSummaryText);
+
+  document.getElementById('btnClearRateCardCurrency')?.addEventListener('click', () => {
+    const cur = rateCardState.activeCurrency || 'IDR';
+    rateCardState.catalogs[cur] = [{ id: Date.now(), desc: '', price: 0 }];
+    saveRateCardToStorage();
+    renderRateCardEditor();
+    renderRateCardQuickPicker();
+    showToast(`Daftar Rate Card ${cur} dikosongkan dan siap diisi ulang`);
+  });
 
   // Bilingual Switcher (ID / EN)
   document.querySelectorAll('.lang-btn[data-doc-lang]').forEach((btn) => {
@@ -1161,17 +1516,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Add new line item
+  // Add new line item (bisa pilih dari Rate Card atau ketik custom bebas)
   document.getElementById('btnAddItem')?.addEventListener('click', () => {
     state.items.push({
       id: Date.now(),
-      desc: state.docLang === 'en' ? 'Additional Design / Illustration Item' : 'Item Ilustrasi / Desain Tambahan',
+      desc: '',
       qty: 1,
-      price: 250000
+      price: 0
     });
     renderLineItemsEditor();
     renderDocumentPreview();
     saveWorkingDraft();
+    const descInputs = document.querySelectorAll('#lineItemsContainer .item-desc-input');
+    descInputs[descInputs.length - 1]?.focus();
   });
 
   // Pastel Preset Cards
