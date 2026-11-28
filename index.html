@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
 
@@ -237,11 +237,18 @@
                 <span>Rincian Item Karya (Klik Rate Card / Ketik Custom)</span>
                 <span>Jumlah</span>
                 <span>Harga Satuan</span>
+                <span style="text-align:right;">Total Harga</span>
                 <span></span>
               </div>
               <div id="lineItemsContainer" class="items-rows"></div>
               <datalist id="rateCardDatalist"></datalist>
-              <button type="button" id="btnAddItem" class="btn-add-row">+ Tambah Item Pekerjaan (Custom / Manual)</button>
+              <div class="items-footer-bar">
+                <button type="button" id="btnAddItem" class="btn-add-row" style="margin-top:0; flex:1;">+ Tambah Item Pekerjaan (Custom / Manual)</button>
+                <div class="items-live-subtotal">
+                  <span>Subtotal Rincian:</span>
+                  <strong id="itemsBoxLiveSubtotal">Rp 0</strong>
+                </div>
+              </div>
             </div>
 
             <div class="grid-3" style="margin-top: 1.25rem;">
@@ -802,6 +809,6 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

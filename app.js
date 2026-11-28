@@ -407,7 +407,21 @@ function addRateCardItemToInvoice(rcItem, targetCurrency) {
   const cleanDesc = String(rcItem.desc).trim();
   const cleanPrice = Math.max(0, Number(rcItem.price) || 0);
 
-  // Jika baris terakhir masih kosong deskripsinya, isi baris tersebut; jika tidak, tambahkan baris baru
+  // 1. Jika item yang sama persis sudah ada di daftar, otomatis tambahkan Jumlah (Qty) +1 agar Total Harga langsung naik
+  const existingSame = state.items.find(
+    (i) => String(i.desc || '').trim().toLowerCase() === cleanDesc.toLowerCase() && Number(i.price) === cleanPrice
+  );
+
+  if (existingSame) {
+    existingSame.qty = Math.max(1, Number(existingSame.qty) || 1) + 1;
+    renderLineItemsEditor();
+    renderDocumentPreview();
+    saveWorkingDraft();
+    showToast(`Jumlah "${cleanDesc}" ditambah menjadi ${existingSame.qty}x`);
+    return;
+  }
+
+  // 2. Jika baris terakhir masih kosong deskripsinya, isi baris tersebut; jika tidak, tambahkan baris baru
   const lastItem = state.items[state.items.length - 1];
   if (lastItem && !String(lastItem.desc || '').trim()) {
     lastItem.desc = cleanDesc;
@@ -621,6 +635,14 @@ function copyRateCardSummaryText() {
 }
 
 // Render baris item di bagian editor kiri (mendukung klik Rate Card & ketik custom bebas)
+function updateItemsBoxLiveSubtotal() {
+  const cur = document.getElementById('currency')?.value || 'IDR';
+  const subtotalEl = document.getElementById('itemsBoxLiveSubtotal');
+  if (!subtotalEl) return;
+  const sum = state.items.reduce((acc, item) => acc + (Number(item.qty) || 1) * (Number(item.price) || 0), 0);
+  subtotalEl.textContent = formatMoney(sum, cur);
+}
+
 function renderLineItemsEditor() {
   const container = document.getElementById('lineItemsContainer');
   if (!container) return;
@@ -636,11 +658,14 @@ function renderLineItemsEditor() {
         <input type="text" class="item-desc-input" list="rateCardDatalist" value="${esc(item.desc)}" placeholder="Klik pilih dari Rate Card atau ketik custom sendiri..." aria-label="Deskripsi Item ${idx + 1}" />
         <input type="number" class="item-qty-input" value="${item.qty}" min="1" max="999" aria-label="Jumlah Item ${idx + 1}" />
         <input type="number" class="item-price-input" value="${item.price}" min="0" step="${priceStep}" aria-label="Harga Satuan Item ${idx + 1}" />
+        <output class="item-row-subtotal" aria-label="Total Harga Item ${idx + 1}" title="Otomatis: Jumlah × Harga Satuan">${formatMoney((Number(item.qty) || 1) * (Number(item.price) || 0), cur)}</output>
         <button type="button" class="btn-remove-item" title="Hapus baris" ${state.items.length <= 1 ? 'disabled style="opacity:0.4;cursor:not-allowed"' : ''}>×</button>
       </div>
     `
     )
     .join('');
+
+  updateItemsBoxLiveSubtotal();
 
   // Attach listeners
   container.querySelectorAll('.line-item-row').forEach((row) => {
@@ -650,6 +675,15 @@ function renderLineItemsEditor() {
 
     const descInput = row.querySelector('.item-desc-input');
     const priceInput = row.querySelector('.item-price-input');
+    const rowSubtotalEl = row.querySelector('.item-row-subtotal');
+
+    const refreshRowSubtotal = () => {
+      const activeCur = document.getElementById('currency')?.value || 'IDR';
+      if (rowSubtotalEl) {
+        rowSubtotalEl.textContent = formatMoney((Number(itemObj.qty) || 1) * (Number(itemObj.price) || 0), activeCur);
+      }
+      updateItemsBoxLiveSubtotal();
+    };
 
     descInput.addEventListener('input', (e) => {
       const typed = e.target.value;
@@ -665,16 +699,19 @@ function renderLineItemsEditor() {
         priceInput.value = itemObj.price;
       }
 
+      refreshRowSubtotal();
       renderDocumentPreview();
       saveWorkingDraft();
     });
     row.querySelector('.item-qty-input').addEventListener('input', (e) => {
       itemObj.qty = Math.max(1, Number(e.target.value) || 1);
+      refreshRowSubtotal();
       renderDocumentPreview();
       saveWorkingDraft();
     });
     priceInput.addEventListener('input', (e) => {
       itemObj.price = Math.max(0, Number(e.target.value) || 0);
+      refreshRowSubtotal();
       renderDocumentPreview();
       saveWorkingDraft();
     });
