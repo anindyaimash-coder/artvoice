@@ -26,7 +26,8 @@ const state = {
       qty: 1,
       price: 350000
     }
-  ]
+  ],
+  customClauses: []
 };
 
 // Preset Proyek Kreatif untuk memudahkan pemula
@@ -845,8 +846,180 @@ function getFormData() {
     bankAccountNo: val('bankAccountNo'),
     bankAccountName: val('bankAccountName'),
     customNotes: val('customNotes'),
-    items: JSON.parse(JSON.stringify(state.items))
+    items: JSON.parse(JSON.stringify(state.items)),
+    customClauses: JSON.parse(JSON.stringify(state.customClauses || []))
   };
+}
+
+// ==========================================
+// POIN / PASAL TAMBAHAN CUSTOM SPK & TEMPLATE TERSIMPAN
+// ==========================================
+const CLAUSE_TEMPLATES_STORAGE_KEY = 'artvoice_spk_clause_templates_v1';
+
+function getSavedClauseTemplates() {
+  try {
+    const raw = localStorage.getItem(CLAUSE_TEMPLATES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveClauseTemplatesList(list) {
+  try {
+    localStorage.setItem(CLAUSE_TEMPLATES_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function formatCustomClauseTitle(rawTitle, num) {
+  const clean = String(rawTitle || '').trim();
+  if (!clean) return `${num}. Ketentuan Tambahan`;
+  return /^\d+\./.test(clean) ? clean : `${num}. ${clean}`;
+}
+
+function renderClauseTemplatesPicker() {
+  const box = document.getElementById('clauseTemplatesQuickPicker');
+  if (!box) return;
+  const templates = getSavedClauseTemplates();
+  if (templates.length === 0) {
+    box.innerHTML = '';
+    return;
+  }
+
+  box.innerHTML = `
+    <span class="rc-quick-title" style="display:block;">Template Poin Tersimpan (klik untuk masukkan ke SPK):</span>
+    <div class="clause-tpl-chips">
+      ${templates
+        .map(
+          (tpl) => `
+        <span class="clause-tpl-chip-wrap">
+          <button type="button" class="clause-tpl-chip-add" data-tpl-id="${tpl.id}" title="${esc(tpl.body)}">+ ${esc(tpl.title)}</button>
+          <button type="button" class="clause-tpl-chip-del" data-tpl-id="${tpl.id}" title="Hapus template ini" aria-label="Hapus template ${esc(tpl.title)}">×</button>
+        </span>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+
+  box.querySelectorAll('.clause-tpl-chip-add').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tplId = Number(btn.dataset.tplId);
+      const found = getSavedClauseTemplates().find((t) => t.id === tplId);
+      if (!found) return;
+      state.customClauses.push({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        title: found.title,
+        body: found.body
+      });
+      renderCustomClausesEditor();
+      renderDocumentPreview();
+      saveWorkingDraft();
+      showToast(`Poin "${found.title}" ditambahkan ke SPK`);
+    });
+  });
+
+  box.querySelectorAll('.clause-tpl-chip-del').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tplId = Number(btn.dataset.tplId);
+      const updated = getSavedClauseTemplates().filter((t) => t.id !== tplId);
+      saveClauseTemplatesList(updated);
+      renderClauseTemplatesPicker();
+      showToast('Template poin dihapus');
+    });
+  });
+}
+
+function renderCustomClausesEditor() {
+  renderClauseTemplatesPicker();
+  const container = document.getElementById('customClausesContainer');
+  if (!container) return;
+
+  if (!Array.isArray(state.customClauses) || state.customClauses.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  container.innerHTML = state.customClauses
+    .map(
+      (clause, idx) => `
+      <div class="custom-clause-card" data-clause-id="${clause.id}">
+        <input
+          type="text"
+          class="cc-title-input"
+          value="${esc(clause.title)}"
+          placeholder="Judul Poin (contoh: Kerahasiaan Proyek / NDA)"
+          aria-label="Judul Poin Tambahan ${idx + 1}"
+        />
+        <textarea
+          class="cc-body-input"
+          rows="2"
+          placeholder="Tuliskan isi ketentuan atau kesepakatan tambahan antara Kreator dan Klien..."
+          aria-label="Isi Poin Tambahan ${idx + 1}"
+        >${esc(clause.body)}</textarea>
+        <div class="custom-clause-actions">
+          <button type="button" class="btn-save-clause-tpl" title="Simpan poin ini agar bisa dipakai ulang di proyek lain">
+            Simpan jadi Template
+          </button>
+          <button type="button" class="link-reset btn-remove-clause" style="font-size: 0.78rem; color: #991B1B;">
+            Hapus Poin
+          </button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  container.querySelectorAll('.custom-clause-card').forEach((card) => {
+    const id = Number(card.dataset.clauseId);
+    const obj = state.customClauses.find((c) => c.id === id);
+    if (!obj) return;
+
+    card.querySelector('.cc-title-input')?.addEventListener('input', (e) => {
+      obj.title = e.target.value;
+      renderDocumentPreview();
+      saveWorkingDraft();
+    });
+
+    card.querySelector('.cc-body-input')?.addEventListener('input', (e) => {
+      obj.body = e.target.value;
+      renderDocumentPreview();
+      saveWorkingDraft();
+    });
+
+    card.querySelector('.btn-save-clause-tpl')?.addEventListener('click', () => {
+      const cleanTitle = String(obj.title || '').trim();
+      const cleanBody = String(obj.body || '').trim();
+      if (!cleanTitle || !cleanBody) {
+        showToast('Isi Judul dan Isi Poin terlebih dahulu sebelum disimpan jadi template');
+        return;
+      }
+      const list = getSavedClauseTemplates();
+      const existingIdx = list.findIndex((t) => t.title.toLowerCase() === cleanTitle.toLowerCase());
+      if (existingIdx >= 0) {
+        list[existingIdx].body = cleanBody;
+      } else {
+        list.unshift({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          title: cleanTitle,
+          body: cleanBody
+        });
+      }
+      saveClauseTemplatesList(list);
+      renderClauseTemplatesPicker();
+      showToast(`Template "${cleanTitle}" disimpan`);
+    });
+
+    card.querySelector('.btn-remove-clause')?.addEventListener('click', () => {
+      state.customClauses = state.customClauses.filter((c) => c.id !== id);
+      renderCustomClausesEditor();
+      renderDocumentPreview();
+      saveWorkingDraft();
+    });
+  });
 }
 
 // Render Live Preview Kertas A4 (Invoice & Kontrak)
@@ -1135,6 +1308,32 @@ function renderDocumentPreview() {
       `
           : ''
       }
+
+      ${(() => {
+        const activeCustom = (data.customClauses || []).filter(
+          (c) => String(c.title || '').trim() || String(c.body || '').trim()
+        );
+        if (activeCustom.length === 0) return '';
+        let nextNum =
+          4 +
+          (data.clauseKillFee ? 1 : 0) +
+          (data.clauseNoAI ? 1 : 0) +
+          (data.clausePortfolio ? 1 : 0) +
+          (data.clauseGhosting ? 1 : 0) +
+          1;
+        return activeCustom
+          .map((c) => {
+            const heading = formatCustomClauseTitle(c.title, nextNum++);
+            const bodyHtml = esc(c.body || '-').replace(/\n/g, '<br/>');
+            return `
+        <div class="clause-item">
+          <h5>${esc(heading)}</h5>
+          <p>${bodyHtml}</p>
+        </div>
+      `;
+          })
+          .join('');
+      })()}
     </div>
 
     <p style="font-size: 0.76rem; color: #64748b; font-style: italic;">${t.sigAgreeText}</p>
@@ -1304,6 +1503,10 @@ function restoreWorkingDraft() {
       state.items = JSON.parse(JSON.stringify(draft.items));
     }
 
+    if (Array.isArray(draft.customClauses)) {
+      state.customClauses = JSON.parse(JSON.stringify(draft.customClauses));
+    }
+
     if (draft.docLang === 'id' || draft.docLang === 'en') {
       state.docLang = draft.docLang;
       document.querySelectorAll('.lang-btn[data-doc-lang]').forEach((b) => {
@@ -1386,7 +1589,12 @@ function loadProjectIntoEditor(invoiceNumber) {
     state.items = JSON.parse(JSON.stringify(found.items));
   }
 
+  state.customClauses = Array.isArray(found.customClauses)
+    ? JSON.parse(JSON.stringify(found.customClauses))
+    : [];
+
   renderLineItemsEditor();
+  renderCustomClausesEditor();
   renderDocumentPreview();
   switchView('editor');
   saveWorkingDraft();
@@ -1528,10 +1736,23 @@ document.addEventListener('DOMContentLoaded', () => {
   loadRateCardFromStorage();
   restoreWorkingDraft();
   renderLineItemsEditor();
+  renderCustomClausesEditor();
   renderRateCardEditor();
   renderDocumentPreview();
   updateRateCalculator();
   renderSavedProjectsTracker();
+
+  document.getElementById('btnAddCustomClause')?.addEventListener('click', () => {
+    state.customClauses.push({
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      title: '',
+      body: ''
+    });
+    renderCustomClausesEditor();
+    saveWorkingDraft();
+    const titleInputs = document.querySelectorAll('#customClausesContainer .cc-title-input');
+    titleInputs[titleInputs.length - 1]?.focus();
+  });
 
   // Top Pill Nav
   document.querySelectorAll('.nav-pill').forEach((btn) => {
@@ -2046,24 +2267,31 @@ document.addEventListener('DOMContentLoaded', () => {
     return canvas;
   }
 
-  function renderContractA4Canvas(data) {
+  function renderContractA4Canvases(data) {
     const W = 1488;
     const H = 2105;
     const PAD = 96;
     const CONTENT_W = W - PAD * 2;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
+    const MAX_Y = H - 110;
+    const pages = [];
 
+    const createPage = () => {
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const context = c.getContext('2d');
+      context.fillStyle = '#FFFFFF';
+      context.fillRect(0, 0, W, H);
+      context.textBaseline = 'top';
+      pages.push(c);
+      return context;
+    };
+
+    let ctx = createPage();
     const t = I18N[state.docLang] || I18N.id;
     const licenseInfo = t.licenses[data.licenseType] || t.licenses.commercial_limited;
     const sourcePolicyText =
       data.sourceFilePolicy === 'included' ? t.clauses.sourceIncluded : t.clauses.sourceExcluded;
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, W, H);
-    ctx.textBaseline = 'top';
 
     let y = 86;
 
@@ -2209,7 +2437,26 @@ document.addEventListener('DOMContentLoaded', () => {
       clauses.push({ title: t.clauses.ghostingTitle, body: t.clauses.ghostingBody });
     }
 
+    const activeCustomClauses = (data.customClauses || []).filter(
+      (c) => String(c.title || '').trim() || String(c.body || '').trim()
+    );
+    activeCustomClauses.forEach((c) => {
+      clauses.push({
+        title: formatCustomClauseTitle(c.title, clauses.length + 1),
+        body: String(c.body || '-').trim()
+      });
+    });
+
     clauses.forEach((c) => {
+      ctx.font = '400 18.5px "DM Sans", -apple-system, sans-serif';
+      const lines = wrapCanvasText(ctx, c.body, CONTENT_W);
+      const blockH = 26 + lines.length * 24 + 13;
+
+      if (y + blockH > MAX_Y) {
+        ctx = createPage();
+        y = 96;
+      }
+
       ctx.fillStyle = '#16263B';
       ctx.font = '700 20px "DM Sans", -apple-system, sans-serif';
       ctx.fillText(c.title, PAD, y);
@@ -2217,7 +2464,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
       ctx.fillStyle = '#4A5568';
       ctx.font = '400 18.5px "DM Sans", -apple-system, sans-serif';
-      const lines = wrapCanvasText(ctx, c.body, CONTENT_W);
       lines.forEach((line) => {
         ctx.fillText(line, PAD, y);
         y += 24;
@@ -2225,11 +2471,20 @@ document.addEventListener('DOMContentLoaded', () => {
       y += 13;
     });
 
-    // 4. Agreement Note & Signatures
+    // 4. Agreement Note & Signatures (otomatis pindah halaman baru jika ruang tidak cukup)
+    ctx.font = 'italic 18px "DM Sans", -apple-system, sans-serif';
+    const agreeLines = wrapCanvasText(ctx, t.sigAgreeText, CONTENT_W);
+    const sigSectionH = 6 + agreeLines.length * 24 + 24 + 26 + 150;
+
+    if (y + sigSectionH > H - 60) {
+      ctx = createPage();
+      y = 96;
+    }
+
     y += 6;
     ctx.fillStyle = '#6E7A8A';
     ctx.font = 'italic 18px "DM Sans", -apple-system, sans-serif';
-    wrapCanvasText(ctx, t.sigAgreeText, CONTENT_W).forEach((al) => {
+    agreeLines.forEach((al) => {
       ctx.fillText(al, PAD, y);
       y += 24;
     });
@@ -2268,7 +2523,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ctx.fillText(data.clientName || '-', sig2Center, lineY + 14);
     ctx.textAlign = 'left';
 
-    return canvas;
+    return pages;
   }
 
   function dataUrlToUint8Array(dataUrl) {
@@ -2406,17 +2661,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (mode === 'combined') {
       const invCanvas = renderInvoiceA4Canvas(data);
-      const spkCanvas = renderContractA4Canvas(data);
-      const pdfBytes = buildPdfFromCanvases([invCanvas, spkCanvas]);
+      const spkCanvases = renderContractA4Canvases(data);
+      const pdfBytes = buildPdfFromCanvases([invCanvas, ...spkCanvases]);
       const filename = `Invoice-dan-SPK-${cleanInv}-${cleanClient}.pdf`;
       triggerPdfFileDownload(pdfBytes, filename);
       pdfExportDialog?.close();
       showToast(`✅ Diunduh: ${filename} (Gabung 1 File)`);
     } else if (mode === 'separate') {
       const invCanvas = renderInvoiceA4Canvas(data);
-      const spkCanvas = renderContractA4Canvas(data);
+      const spkCanvases = renderContractA4Canvases(data);
       const invBytes = buildPdfFromCanvases([invCanvas]);
-      const spkBytes = buildPdfFromCanvases([spkCanvas]);
+      const spkBytes = buildPdfFromCanvases(spkCanvases);
       const invFile = `Invoice-${cleanInv}-${cleanClient}.pdf`;
       const spkFile = `SPK-Kontrak-${cleanInv}-${cleanClient}.pdf`;
 
@@ -2435,8 +2690,8 @@ document.addEventListener('DOMContentLoaded', () => {
       pdfExportDialog?.close();
       showToast(`✅ Diunduh: ${invFile}`);
     } else if (mode === 'contract') {
-      const spkCanvas = renderContractA4Canvas(data);
-      const spkBytes = buildPdfFromCanvases([spkCanvas]);
+      const spkCanvases = renderContractA4Canvases(data);
+      const spkBytes = buildPdfFromCanvases(spkCanvases);
       const spkFile = `SPK-Kontrak-${cleanInv}-${cleanClient}.pdf`;
       triggerPdfFileDownload(spkBytes, spkFile);
       pdfExportDialog?.close();

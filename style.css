@@ -845,6 +845,125 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* Custom SPK Clauses & Saved Templates */
+.custom-clauses-box {
+  margin-top: 1.25rem;
+  background: #FAF8F3;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  padding: 1.1rem 1.15rem;
+}
+
+.custom-clauses-head {
+  margin-bottom: 0.75rem;
+}
+
+.clause-tpl-picker {
+  margin-bottom: 0.75rem;
+}
+
+.clause-tpl-picker:empty {
+  display: none;
+  margin-bottom: 0;
+}
+
+.clause-tpl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.clause-tpl-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border-input);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.clause-tpl-chip-add {
+  border: none;
+  background: transparent;
+  color: var(--navy);
+  font-family: inherit;
+  font-size: 0.79rem;
+  font-weight: 600;
+  padding: 0.34rem 0.65rem 0.34rem 0.78rem;
+  cursor: pointer;
+}
+
+.clause-tpl-chip-add:hover {
+  background: var(--navy);
+  color: #ffffff;
+}
+
+.clause-tpl-chip-del {
+  border: none;
+  border-left: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  padding: 0.34rem 0.55rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.clause-tpl-chip-del:hover {
+  background: #FEE2E2;
+  color: #991B1B;
+}
+
+.custom-clauses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.custom-clause-card {
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.custom-clause-card textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 68px;
+}
+
+.custom-clause-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.2rem;
+}
+
+.btn-save-clause-tpl {
+  padding: 0.36rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-input);
+  background: #FAF8F3;
+  color: var(--navy);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-save-clause-tpl:hover {
+  background: var(--navy);
+  color: #ffffff;
+  border-color: var(--navy);
+}
+
 .bottom-cta {
   margin-top: 2rem;
   text-align: center;

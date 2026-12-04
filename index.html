@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
 
@@ -361,6 +361,19 @@
                 <input type="checkbox" id="clauseGhosting" checked />
                 <span><strong>Batas Kabar 14 Hari</strong> — Jika klien menghilang &gt;14 hari, jadwal otomatis mundur/selesai.</span>
               </label>
+            </div>
+
+            <!-- Custom SPK Clauses & Saved Clause Templates -->
+            <div class="custom-clauses-box">
+              <div class="custom-clauses-head">
+                <div>
+                  <strong style="font-size: 0.88rem; color: var(--navy);">Poin / Pasal Tambahan (Custom SPK)</strong>
+                  <p style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.1rem;">Tambahkan kesepakatan khusus dengan klien. Anda juga bisa menyimpannya sebagai template untuk proyek berikutnya.</p>
+                </div>
+              </div>
+              <div id="clauseTemplatesQuickPicker" class="clause-tpl-picker"></div>
+              <div id="customClausesContainer" class="custom-clauses-list"></div>
+              <button type="button" id="btnAddCustomClause" class="btn-add-row">+ Tambah Poin SPK Custom</button>
             </div>
           </div>
         </details>
@@ -809,6 +822,6 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
