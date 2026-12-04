@@ -301,6 +301,70 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+// Terjemahkan otomatis istilah umum pada isian kontrak/invoice saat switch bahasa ID <-> EN
+function localizeDocText(text, lang) {
+  let out = String(text ?? '');
+  if (!out) return out;
+
+  if (lang === 'en') {
+    const exactIdToEn = {
+      'file resolusi penuh tanpa watermark dikirim via google drive setelah pelunasan.':
+        'Full-resolution unwatermarked files will be delivered via Google Drive upon full payment.'
+    };
+    const lower = out.trim().toLowerCase();
+    if (exactIdToEn[lower]) return exactIdToEn[lower];
+
+    const idToEnRules = [
+      [/\bpisah layer warna siap sablon\/DTF\b/gi, 'separated color layers ready for print/DTF'],
+      [/\bLink Figma Rapi\b/gi, 'Clean Figma Link'],
+      [/\bputaran revisi\b/gi, 'revision round'],
+      [/\btitik revisi\b/gi, 'revision point'],
+      [/\brevisi tambahan\b/gi, 'extra revision'],
+      [/\brevisi minor\b/gi, 'minor revision'],
+      [/\brevisi mayor\b/gi, 'major revision'],
+      [/\brevisi\b/gi, 'revision'],
+      [/\bHari Kerja\b/gi, 'Working Days'],
+      [/\bHari Kalender\b/gi, 'Calendar Days'],
+      [/\bHari\b/gi, 'Days'],
+      [/\bMinggu\b/gi, 'Weeks'],
+      [/\bBulan\b/gi, 'Months'],
+      [/\bTransparan\b/gi, 'Transparent'],
+      [/\bSiap Cetak\b/gi, 'Print-Ready'],
+      [/\bFile Mentah\b/gi, 'Source Files'],
+      [/\bsetelah pelunasan\b/gi, 'upon full payment'],
+      [/\btanpa watermark\b/gi, 'unwatermarked'],
+      [/\bresolusi penuh\b/gi, 'full-resolution']
+    ];
+    for (const [pattern, replacement] of idToEnRules) {
+      out = out.replace(pattern, replacement);
+    }
+    return out;
+  }
+
+  const exactEnToId = {
+    'full-resolution unwatermarked files will be delivered via google drive upon full payment.':
+      'File resolusi penuh tanpa watermark dikirim via Google Drive setelah pelunasan.'
+  };
+  const lower = out.trim().toLowerCase();
+  if (exactEnToId[lower]) return exactEnToId[lower];
+
+  const enToIdRules = [
+    [/\bseparated color layers ready for print\/DTF\b/gi, 'pisah layer warna siap sablon/DTF'],
+    [/\bClean Figma Link\b/gi, 'Link Figma Rapi'],
+    [/\brevision round\b/gi, 'putaran revisi'],
+    [/\brevision point\b/gi, 'titik revisi'],
+    [/\bextra revision\b/gi, 'revisi tambahan'],
+    [/\bWorking Days\b/gi, 'Hari Kerja'],
+    [/\bBusiness Days\b/gi, 'Hari Kerja'],
+    [/\bCalendar Days\b/gi, 'Hari Kalender'],
+    [/\bTransparent\b/gi, 'Transparan']
+  ];
+  for (const [pattern, replacement] of enToIdRules) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
 // Menampilkan notifikasi Toast
 function showToast(message) {
   const toast = document.getElementById('toast');
@@ -910,7 +974,7 @@ function renderDocumentPreview() {
             ? `
           <div style="margin-top: 0.85rem;">
             <strong style="font-size: 0.75rem; text-transform: uppercase; color: #64748b;">${t.notesTitle}:</strong>
-            <p style="font-size: 0.79rem; color: #334155; margin-top: 2px;">${esc(data.customNotes)}</p>
+            <p style="font-size: 0.79rem; color: #334155; margin-top: 2px;">${esc(localizeDocText(data.customNotes, state.docLang))}</p>
           </div>
         `
             : ''
@@ -1008,7 +1072,7 @@ function renderDocumentPreview() {
         <h5>${t.clauses.scopeTitle}</h5>
         <p>
           <strong>${t.projectTitle}:</strong> ${esc(data.projectTitle)}<br/>
-          <strong>Deliverables:</strong> ${esc(data.deliverablesSpec)} · <strong>Timeline:</strong> ${esc(data.deliveryDays)}.<br/>
+          <strong>Deliverables:</strong> ${esc(localizeDocText(data.deliverablesSpec, state.docLang))} · <strong>Timeline:</strong> ${esc(localizeDocText(data.deliveryDays, state.docLang))}.<br/>
           ${sourcePolicyText}
         </p>
       </div>
@@ -1020,7 +1084,7 @@ function renderDocumentPreview() {
 
       <div class="clause-item">
         <h5>${t.clauses.revisionTitle}</h5>
-        <p>${t.clauses.revisionBody(data.maxSketchRev, data.maxFinalRev, esc(data.extraRevFee))}</p>
+        <p>${t.clauses.revisionBody(data.maxSketchRev, data.maxFinalRev, esc(localizeDocText(data.extraRevFee, state.docLang)))}</p>
       </div>
 
       <div class="clause-item">
@@ -1449,9 +1513,10 @@ function copyWhatsAppSummary() {
   const cur = data.currency;
   const isEN = state.docLang === 'en';
 
+  const locTimeline = localizeDocText(data.deliveryDays, state.docLang);
   const text = isEN
-    ? `Hello ${data.clientName},\n\nHere is the summary for our creative project:\n• Project: ${data.projectTitle}\n• Invoice Ref: #${data.invoiceNumber}\n• Total Fee: ${formatMoney(data.grandTotal, cur)}\n• Deposit (${data.dpPercent}%): ${formatMoney(data.dpAmount, cur)}\n• Timeline: ${data.deliveryDays}\n\nPayment: ${data.bankName} — ${data.bankAccountNo} (${data.bankAccountName})\n\nThank you!`
-    : `Halo Kak ${data.clientName},\n\nBerikut ringkasan untuk proyek kreatif kita:\n• Proyek: ${data.projectTitle}\n• No. Invoice: #${data.invoiceNumber}\n• Total Biaya: ${formatMoney(data.grandTotal, cur)}\n• Tagihan DP (${data.dpPercent}%): ${formatMoney(data.dpAmount, cur)}\n• Estimasi: ${data.deliveryDays}\n\nPembayaran: ${data.bankName} — ${data.bankAccountNo} (a.n. ${data.bankAccountName})\n\nTerima kasih!`;
+    ? `Hello ${data.clientName},\n\nHere is the summary for our creative project:\n• Project: ${data.projectTitle}\n• Invoice Ref: #${data.invoiceNumber}\n• Total Fee: ${formatMoney(data.grandTotal, cur)}\n• Deposit (${data.dpPercent}%): ${formatMoney(data.dpAmount, cur)}\n• Timeline: ${locTimeline}\n\nPayment: ${data.bankName} — ${data.bankAccountNo} (${data.bankAccountName})\n\nThank you!`
+    : `Halo Kak ${data.clientName},\n\nBerikut ringkasan untuk proyek kreatif kita:\n• Proyek: ${data.projectTitle}\n• No. Invoice: #${data.invoiceNumber}\n• Total Biaya: ${formatMoney(data.grandTotal, cur)}\n• Tagihan DP (${data.dpPercent}%): ${formatMoney(data.dpAmount, cur)}\n• Estimasi: ${locTimeline}\n\nPembayaran: ${data.bankName} — ${data.bankAccountNo} (a.n. ${data.bankAccountName})\n\nTerima kasih!`;
 
   navigator.clipboard.writeText(text).then(() => {
     showToast('Teks ringkasan disalin ke clipboard');
@@ -1910,7 +1975,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ny += 26;
       ctx.fillStyle = '#4A5568';
       ctx.font = '400 20px "DM Sans", -apple-system, sans-serif';
-      wrapCanvasText(ctx, data.customNotes, leftW).forEach((nl) => {
+      wrapCanvasText(ctx, localizeDocText(data.customNotes, state.docLang), leftW).forEach((nl) => {
         ctx.fillText(nl, PAD, ny);
         ny += 28;
       });
@@ -1960,7 +2025,11 @@ document.addEventListener('DOMContentLoaded', () => {
     ctx.font = '700 22px "DM Sans", -apple-system, sans-serif';
     ctx.fillText(dueLabel, rightX + 20, ty + 16);
     ctx.textAlign = 'right';
-    ctx.fillText(data.paymentStage === 'paid' ? 'LUNAS ✓' : formatMoney(dueNominal, cur), W - PAD - 20, ty + 16);
+    ctx.fillText(
+      data.paymentStage === 'paid' ? (state.docLang === 'en' ? 'PAID ✓' : 'LUNAS ✓') : formatMoney(dueNominal, cur),
+      W - PAD - 20,
+      ty + 16
+    );
     ctx.textAlign = 'left';
     ty += 70;
 
@@ -2111,7 +2180,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const clauses = [
       {
         title: t.clauses.scopeTitle,
-        body: `${t.projectTitle}: ${data.projectTitle} | Deliverables: ${data.deliverablesSpec} | Timeline: ${data.deliveryDays}. ${sourcePolicyText}`
+        body: `${t.projectTitle}: ${data.projectTitle} | Deliverables: ${localizeDocText(data.deliverablesSpec, state.docLang)} | Timeline: ${localizeDocText(data.deliveryDays, state.docLang)}. ${sourcePolicyText}`
       },
       {
         title: t.clauses.paymentTitle,
@@ -2119,7 +2188,7 @@ document.addEventListener('DOMContentLoaded', () => {
       },
       {
         title: t.clauses.revisionTitle,
-        body: t.clauses.revisionBody(data.maxSketchRev, data.maxFinalRev, data.extraRevFee)
+        body: t.clauses.revisionBody(data.maxSketchRev, data.maxFinalRev, localizeDocText(data.extraRevFee, state.docLang))
       },
       {
         title: `${t.clauses.licenseTitle} — ${licenseInfo.name}`,
