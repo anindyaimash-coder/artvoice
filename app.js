@@ -2917,9 +2917,27 @@ document.addEventListener('DOMContentLoaded', () => {
       savedAt: new Date().toISOString()
     });
 
-    // 1. Kirim langsung dari browser pengguna terlebih dahulu (sama seperti SmoothieTuber — lolos Cloudflare)
+    // 1. Kirim via serverless Vercel (/api/report-bug -> Resend/Formspree) terlebih dahulu
     let sent = false;
-    if (typeof atob === 'function') {
+    try {
+      const apiResp = await fetch(REPORT_RELAY_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(relayPayload)
+      });
+      const apiData = await apiResp.json().catch(() => ({}));
+      if (apiResp.ok && apiData.ok === true) {
+        sent = true;
+      }
+    } catch {
+      // Lanjut ke fallback langsung
+    }
+
+    // 2. Fallback langsung dari browser (FormSubmit) jika RESEND_API_KEY / FORMSPREE belum diset
+    if (!sent && typeof atob === 'function') {
       try {
         const directRes = await fetch(atob(REPORT_ENDPOINT_ENC), {
           method: 'POST',
@@ -2931,26 +2949,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const directData = await directRes.json().catch(() => ({}));
         if (directRes.ok && directData.success !== 'false' && directData.success !== false) {
-          sent = true;
-        }
-      } catch {
-        // Lanjut ke fallback relay Vercel
-      }
-    }
-
-    // 2. Fallback via serverless Vercel (/api/report-bug) jika jalur langsung gagal/terblokir
-    if (!sent) {
-      try {
-        const apiResp = await fetch(REPORT_RELAY_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json'
-          },
-          body: JSON.stringify(relayPayload)
-        });
-        const apiData = await apiResp.json().catch(() => ({}));
-        if (apiResp.ok && apiData.ok !== false) {
           sent = true;
         }
       } catch {
