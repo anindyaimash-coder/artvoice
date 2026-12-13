@@ -2894,8 +2894,73 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ==========================================
-  // FITUR LAPORKAN BUG / KENDALA (SILENT BACKGROUND SUBMIT - PRIVASI EMAIL PENUH)
+  // FITUR LAPORKAN BUG / KENDALA (POLA SMOOTHIETUBER: DIRECT BROWSER FIRST + FALLBACK + LOG LOKAL)
   // ==========================================
+  const REPORT_ENDPOINT_ENC = 'aHR0cHM6Ly9mb3Jtc3VibWl0LmNvL2FqYXgvYW5pbmR5YWltYXNoQGdtYWlsLmNvbQ==';
+  const REPORT_RELAY_ENDPOINT = '/api/report-bug';
+  const REPORT_LOG_KEY = 'artvoice_bug_reports_log';
+
+  function saveSupportReportLog(entry) {
+    try {
+      const existingLogs = JSON.parse(localStorage.getItem(REPORT_LOG_KEY) || '[]');
+      const safeLogs = Array.isArray(existingLogs) ? existingLogs : [];
+      safeLogs.push(entry);
+      localStorage.setItem(REPORT_LOG_KEY, JSON.stringify(safeLogs.slice(-30)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  async function sendSupportReport(directPayload, relayPayload) {
+    saveSupportReportLog({
+      ...directPayload,
+      savedAt: new Date().toISOString()
+    });
+
+    // 1. Kirim langsung dari browser pengguna terlebih dahulu (sama seperti SmoothieTuber — lolos Cloudflare)
+    let sent = false;
+    if (typeof atob === 'function') {
+      try {
+        const directRes = await fetch(atob(REPORT_ENDPOINT_ENC), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify(directPayload)
+        });
+        const directData = await directRes.json().catch(() => ({}));
+        if (directRes.ok && directData.success !== 'false' && directData.success !== false) {
+          sent = true;
+        }
+      } catch {
+        // Lanjut ke fallback relay Vercel
+      }
+    }
+
+    // 2. Fallback via serverless Vercel (/api/report-bug) jika jalur langsung gagal/terblokir
+    if (!sent) {
+      try {
+        const apiResp = await fetch(REPORT_RELAY_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify(relayPayload)
+        });
+        const apiData = await apiResp.json().catch(() => ({}));
+        if (apiResp.ok && apiData.ok !== false) {
+          sent = true;
+        }
+      } catch {
+        // Biarkan sent = false
+      }
+    }
+
+    return sent;
+  }
+
   const bugReportDialog = document.getElementById('bugReportDialog');
   const bugReportForm = document.getElementById('bugReportForm');
   const bugCategoryEl = document.getElementById('bugCategory');
@@ -2944,53 +3009,34 @@ document.addEventListener('DOMContentLoaded', () => {
       btnSubmitBugEmail.textContent = '⏳ Mengirim...';
     }
 
-    try {
-      // 1. Kirim via endpoint serverless internal (/api/report-bug) agar email 100% tersembunyi di sisi server
-      const apiResp = await fetch('/api/report-bug', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
+    const directPayload = {
+      _subject: payload.subject,
+      _template: 'table',
+      _captcha: 'false',
+      Kategori: payload.category,
+      Pelapor: payload.sender,
+      Detail_Kendala: payload.desc,
+      Halaman_Aktif: payload.activeView,
+      Perangkat_Layar: payload.screenInfo,
+      Browser: payload.ua,
+      Waktu: payload.timestamp
+    };
 
-      // 2. Fallback silent AJAX jika diakses dari static host non-serverless
-      if (!apiResp.ok) {
-        const encodedEndpoint = 'aHR0cHM6Ly9mb3Jtc3VibWl0LmNvL2FqYXgvYW5pbmR5YWltYXNoQGdtYWlsLmNvbQ==';
-        await fetch(atob(encodedEndpoint), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json'
-          },
-          body: JSON.stringify({
-            _subject: payload.subject,
-            _template: 'table',
-            _captcha: 'false',
-            Kategori: payload.category,
-            Pelapor: payload.sender,
-            Detail_Kendala: payload.desc,
-            Halaman_Aktif: payload.activeView,
-            Perangkat_Layar: payload.screenInfo,
-            Browser: payload.ua,
-            Waktu: payload.timestamp
-          })
-        });
-      }
-    } catch {
-      // Tetap lanjutkan penutupan modal secara tenang tanpa membocorkan alamat email
-    }
+    const sent = await sendSupportReport(directPayload, payload);
 
     if (btnSubmitBugEmail) {
       btnSubmitBugEmail.disabled = false;
       btnSubmitBugEmail.textContent = origBtnText;
     }
 
-    if (bugDescEl) bugDescEl.value = '';
-    if (bugSenderEl) bugSenderEl.value = '';
-    bugReportDialog?.close();
-    showToast('✅ Laporan berhasil dikirim! Terima kasih atas masukan Anda.');
+    if (sent) {
+      if (bugDescEl) bugDescEl.value = '';
+      if (bugSenderEl) bugSenderEl.value = '';
+      bugReportDialog?.close();
+      showToast('✅ Laporan berhasil dikirim! Terima kasih atas masukan Anda.');
+    } else {
+      showToast('⚠️ Laporan gagal terkirim (cek koneksi / matikan adblocker lalu coba lagi).');
+    }
   });
 
   // ==========================================
@@ -3055,51 +3101,34 @@ document.addEventListener('DOMContentLoaded', () => {
       btnSubmitLostKey.textContent = '⏳ Mengirim...';
     }
 
-    try {
-      const apiResp = await fetch('/api/report-bug', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
+    const directPayload = {
+      _subject: payload.subject,
+      _template: 'table',
+      _captcha: 'false',
+      Kategori: payload.category,
+      Data_Pembeli: buyerName,
+      Kirim_Kode_Ke: buyerContact,
+      Keterangan: note,
+      Perangkat_Layar: payload.screenInfo,
+      Waktu: payload.timestamp
+    };
 
-      if (!apiResp.ok) {
-        const encodedEndpoint = 'aHR0cHM6Ly9mb3Jtc3VibWl0LmNvL2FqYXgvYW5pbmR5YWltYXNoQGdtYWlsLmNvbQ==';
-        await fetch(atob(encodedEndpoint), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json'
-          },
-          body: JSON.stringify({
-            _subject: payload.subject,
-            _template: 'table',
-            _captcha: 'false',
-            Kategori: payload.category,
-            Data_Pembeli: buyerName,
-            Kirim_Kode_Ke: buyerContact,
-            Keterangan: note,
-            Perangkat_Layar: payload.screenInfo,
-            Waktu: payload.timestamp
-          })
-        });
-      }
-    } catch {
-      // Tetap tutup modal secara tenang dengan privasi penuh
-    }
+    const sent = await sendSupportReport(directPayload, payload);
 
     if (btnSubmitLostKey) {
       btnSubmitLostKey.disabled = false;
       btnSubmitLostKey.textContent = origText;
     }
 
-    if (lostKeyBuyerNameEl) lostKeyBuyerNameEl.value = '';
-    if (lostKeyBuyerContactEl) lostKeyBuyerContactEl.value = '';
-    if (lostKeyNoteEl) lostKeyNoteEl.value = '';
-    lostKeyDialog?.close();
-    showToast('✅ Permintaan terkirim! Kode akses akan segera dikirimkan ke kontak Anda.');
+    if (sent) {
+      if (lostKeyBuyerNameEl) lostKeyBuyerNameEl.value = '';
+      if (lostKeyBuyerContactEl) lostKeyBuyerContactEl.value = '';
+      if (lostKeyNoteEl) lostKeyNoteEl.value = '';
+      lostKeyDialog?.close();
+      showToast('✅ Permintaan terkirim! Kode akses akan segera dikirimkan ke kontak Anda.');
+    } else {
+      showToast('⚠️ Permintaan gagal terkirim (cek koneksi / matikan adblocker lalu coba lagi).');
+    }
   });
 });
 
